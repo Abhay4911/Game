@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Midnight Moles — a CSS-only game</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --night: #14142b;
+    --night-deep: #0c0c1e;
+    --soil: #4a3728;
+    --soil-dark: #33251b;
+    --fur: #a17f57;
+    --fur-dark: #7c6142;
+    --moon: #ffd166;
+    --moon-soft: #ffe9b3;
+    --moss: #7caa6e;
+    --moss-bright: #a3d18f;
+    --ink: #f2eee6;
+    --ink-dim: #b9b6cf;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background:
+      radial-gradient(circle at 50% 8%, #23234a 0%, transparent 45%),
+      radial-gradient(circle at 85% 15%, rgba(255,209,102,0.08) 0%, transparent 30%),
+      var(--night);
+    color: var(--ink);
+    font-family: 'Space Mono', monospace;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 48px 20px 80px;
+  }
+
+  /* --- stars, purely decorative --- */
+  .sky {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      radial-gradient(1px 1px at 10% 20%, var(--ink-dim), transparent),
+      radial-gradient(1px 1px at 80% 10%, var(--ink-dim), transparent),
+      radial-gradient(1.5px 1.5px at 60% 35%, var(--ink-dim), transparent),
+      radial-gradient(1px 1px at 30% 60%, var(--ink-dim), transparent),
+      radial-gradient(1px 1px at 90% 70%, var(--ink-dim), transparent),
+      radial-gradient(1.5px 1.5px at 15% 85%, var(--ink-dim), transparent);
+    opacity: 0.5;
+  }
+
+  .moon {
+    position: fixed;
+    top: 40px;
+    right: 60px;
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: var(--moon-soft);
+    box-shadow: 0 0 40px 8px rgba(255,209,102,0.35);
+  }
+
+  header {
+    text-align: center;
+    max-width: 480px;
+    z-index: 1;
+  }
+
+  .eyebrow {
+    font-size: 12px;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--moon);
+  }
+
+  h1 {
+    font-family: 'Baloo 2', sans-serif;
+    font-weight: 700;
+    font-size: clamp(34px, 6vw, 52px);
+    margin: 6px 0 10px;
+    color: var(--ink);
+  }
+
+  p.sub {
+    color: var(--ink-dim);
+    font-size: 13px;
+    line-height: 1.6;
+    margin: 0 0 28px;
+  }
+
+  /* --- progress dots, one per mole --- */
+  .hud {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    margin-bottom: 36px;
+  }
+  .hud .seg {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #2a2a4d;
+    border: 1px solid #3d3d66;
+    transition: background 0.3s ease, box-shadow 0.3s ease;
+  }
+  .game:has(#mole1:checked) .hud .seg:nth-child(1),
+  .game:has(#mole2:checked) .hud .seg:nth-child(2),
+  .game:has(#mole3:checked) .hud .seg:nth-child(3),
+  .game:has(#mole4:checked) .hud .seg:nth-child(4),
+  .game:has(#mole5:checked) .hud .seg:nth-child(5),
+  .game:has(#mole6:checked) .hud .seg:nth-child(6) {
+    background: var(--moon);
+    box-shadow: 0 0 8px 1px rgba(255,209,102,0.7);
+  }
+
+  .game {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 560px;
+  }
+
+  .field {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 22px;
+    padding: 28px 20px 36px;
+    background: linear-gradient(180deg, #201f3f 0%, #191833 100%);
+    border-radius: 22px;
+    border: 1px solid #302f57;
+  }
+
+  .hole-wrap { display: flex; justify-content: center; }
+
+  input.mole-input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+  }
+
+  label.hole {
+    --delay: 0s;
+    position: relative;
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 40%, var(--soil) 0%, var(--soil-dark) 75%);
+    box-shadow: inset 0 6px 10px rgba(0,0,0,0.55), 0 2px 0 rgba(255,255,255,0.03);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    overflow: hidden;
+    cursor: pointer;
+  }
+
+  .mole {
+    position: relative;
+    width: 62px;
+    height: 62px;
+    margin-bottom: -14px;
+    animation: bob 2.4s ease-in-out infinite;
+    animation-delay: var(--delay);
+    transform-origin: bottom center;
+    transition: transform 0.18s cubic-bezier(.4,0,.2,1);
+  }
+
+  @keyframes bob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-8px); }
+  }
+
+  .mole .body {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 35% 30%, var(--fur) 0%, var(--fur-dark) 80%);
+    border-radius: 50% 50% 46% 46%;
+  }
+
+  .ear {
+    position: absolute;
+    top: -6px;
+    width: 16px;
+    height: 16px;
+    background: var(--fur-dark);
+    border-radius: 50%;
+  }
+  .ear.left { left: 4px; }
+  .ear.right { right: 4px; }
+
+  .eye {
+    position: absolute;
+    top: 24px;
+    width: 8px;
+    height: 8px;
+    background: var(--night-deep);
+    border-radius: 50%;
+    transition: transform 0.15s ease, height 0.15s ease, background 0.15s ease;
+  }
+  .eye.left { left: 15px; }
+  .eye.right { right: 15px; }
+
+  .nose {
+    position: absolute;
+    top: 34px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 10px;
+    height: 8px;
+    background: #3a2a1c;
+    border-radius: 50%;
+  }
+
+  .star {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    color: var(--moon);
+    opacity: 0;
+    transform: scale(0.4);
+    transition: opacity 0.2s ease, transform 0.25s cubic-bezier(.34,1.56,.64,1);
+    pointer-events: none;
+  }
+
+  /* --- whacked state --- */
+  input.mole-input:checked + label.hole {
+    cursor: default;
+    pointer-events: none;
+  }
+  input.mole-input:checked + label.hole .mole {
+    animation: none;
+    transform: scaleY(0.42) translateY(6px);
+  }
+  input.mole-input:checked + label.hole .eye {
+    height: 2px;
+    top: 27px;
+    background: var(--night-deep);
+    transform: scaleX(1.3);
+  }
+  input.mole-input:checked + label.hole .star {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  label.hole:active .mole { transform: scale(0.92); }
+
+  /* --- win banner, revealed only when every mole is whacked --- */
+  .win-banner {
+    margin-top: 26px;
+    text-align: center;
+    padding: 18px 24px;
+    border-radius: 16px;
+    background: linear-gradient(180deg, #23331f, #182417);
+    border: 1px solid var(--moss);
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+    pointer-events: none;
+    transition: opacity 0.4s ease, transform 0.4s cubic-bezier(.34,1.56,.64,1);
+  }
+  .win-banner .title {
+    font-family: 'Baloo 2', sans-serif;
+    font-size: 20px;
+    color: var(--moss-bright);
+    margin-bottom: 4px;
+  }
+  .win-banner .msg {
+    font-size: 12px;
+    color: var(--ink-dim);
+  }
+
+  .game:has(#mole1:checked):has(#mole2:checked):has(#mole3:checked):has(#mole4:checked):has(#mole5:checked):has(#mole6:checked) .win-banner {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+  }
+  .game:has(#mole1:checked):has(#mole2:checked):has(#mole3:checked):has(#mole4:checked):has(#mole5:checked):has(#mole6:checked) .field {
+    border-color: var(--moss);
+    box-shadow: 0 0 0 1px rgba(124,170,110,0.2), 0 0 40px -10px rgba(124,170,110,0.5);
+  }
+
+  .controls {
+    display: flex;
+    justify-content: center;
+    margin-top: 22px;
+  }
+
+  button[type="reset"] {
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--night-deep);
+    background: var(--moon);
+    border: none;
+    border-radius: 999px;
+    padding: 11px 24px;
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+  button[type="reset"]:hover { background: var(--moon-soft); transform: translateY(-1px); }
+  button[type="reset"]:active { transform: translateY(0); }
+  button[type="reset"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+  label.hole:focus-within { outline: 2px solid var(--moon); outline-offset: 3px; }
+
+  footer {
+    margin-top: 40px;
+    font-size: 11px;
+    color: #55547f;
+    text-align: center;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mole, button, .eye, .star, .win-banner, .hud .seg { animation: none !important; transition: none !important; }
+  }
+
+  @media (max-width: 420px) {
+    .field { grid-template-columns: repeat(2, 1fr); gap: 16px; }
+    label.hole { width: 84px; height: 84px; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="sky"></div>
+  <div class="moon"></div>
+
+  <header>
+    <div class="eyebrow">No JavaScript · CSS only</div>
+    <h1>Midnight Moles</h1>
+    <p class="sub">Six moles are out digging up the garden. Tap each one before they duck back down — whack all six to win.</p>
+  </header>
+
+  <form class="game">
+    <div class="hud">
+      <span class="seg"></span><span class="seg"></span><span class="seg"></span>
+      <span class="seg"></span><span class="seg"></span><span class="seg"></span>
+    </div>
+
+    <div class="field">
+      <div class="hole-wrap">
+        <input type="checkbox" id="mole1" class="mole-input">
+        <label for="mole1" class="hole">
+          <span class="mole" style="--delay:0s;">
+            <span class="body"></span>
+            <span class="ear left"></span><span class="ear right"></span>
+            <span class="eye left"></span><span class="eye right"></span>
+            <span class="nose"></span>
+          </span>
+          <span class="star">✦</span>
+        </label>
+      </div>
+      <div class="hole-wrap">
+        <input type="checkbox" id="mole2" class="mole-input">
+        <label for="mole2" class="hole">
+          <span class="mole" style="--delay:0.3s;">
+            <span class="body"></span>
+            <span class="ear left"></span><span class="ear right"></span>
+            <span class="eye left"></span><span class="eye right"></span>
+            <span class="nose"></span>
+          </span>
+          <span class="star">✦</span>
+        </label>
+      </div>
+      <div class="hole-wrap">
+        <input type="checkbox" id="mole3" class="mole-input">
+        <label for="mole3" class="hole">
+          <span class="mole" style="--delay:0.6s;">
+            <span class="body"></span>
+            <span class="ear left"></span><span class="ear right"></span>
+            <span class="eye left"></span><span class="eye right"></span>
+            <span class="nose"></span>
+          </span>
+          <span class="star">✦</span>
+        </label>
+      </div>
+      <div class="hole-wrap">
+        <input type="checkbox" id="mole4" class="mole-input">
+        <label for="mole4" class="hole">
+          <span class="mole" style="--delay:0.9s;">
+            <span class="body"></span>
+            <span class="ear left"></span><span class="ear right"></span>
+            <span class="eye left"></span><span class="eye right"></span>
+            <span class="nose"></span>
+          </span>
+          <span class="star">✦</span>
+        </label>
+      </div>
+      <div class="hole-wrap">
+        <input type="checkbox" id="mole5" class="mole-input">
+        <label for="mole5" class="hole">
+          <span class="mole" style="--delay:1.2s;">
+            <span class="body"></span>
+            <span class="ear left"></span><span class="ear right"></span>
+            <span class="eye left"></span><span class="eye right"></span>
+            <span class="nose"></span>
+          </span>
+          <span class="star">✦</span>
+        </label>
+      </div>
+      <div class="hole-wrap">
+        <input type="checkbox" id="mole6" class="mole-input">
+        <label for="mole6" class="hole">
+          <span class="mole" style="--delay:1.5s;">
+            <span class="body"></span>
+            <span class="ear left"></span><span class="ear right"></span>
+            <span class="eye left"></span><span class="eye right"></span>
+            <span class="nose"></span>
+          </span>
+          <span class="star">✦</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="win-banner">
+      <div class="title">All six, whacked 🌙</div>
+      <div class="msg">The garden is safe until tomorrow night.</div>
+    </div>
+
+    <div class="controls">
+      <button type="reset">Play again</button>
+    </div>
+  </form>
+
+  <footer>built with checkboxes, labels, and :has() — zero lines of JavaScript</footer>
+
+</body>
+</html>
